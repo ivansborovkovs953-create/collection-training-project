@@ -56,7 +56,8 @@ public class ReportExportService {
             for (String species : reportData.uniqueSpecies()) {
                 int total = reportData.animalsBySpecies().getOrDefault(species, List.of()).size();
                 long vaccinated = reportData.vaccinatedPerSpecies().getOrDefault(species, 0L);
-                bw.write(species + ": " + total + " total, " + vaccinated + " vaccinated");
+                long unvaccinated = reportData.unvaccinatedPerSpecies().getOrDefault(species, 0L);
+                bw.write(species + ": " + total + " total, " + vaccinated + " vaccinated" + unvaccinated + "unvaccinated");
                 bw.newLine();
             }
             bw.newLine();
