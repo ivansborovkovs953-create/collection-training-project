@@ -3,14 +3,15 @@ package lv.bootcamp.shelter.service;
 import lombok.extern.slf4j.Slf4j;
 import lv.bootcamp.shelter.model.Animal;
 import lv.bootcamp.shelter.service.data.ImportResult;
+import lv.bootcamp.shelter.util.DateFormats;
 
 import java.io.BufferedReader;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
@@ -19,31 +20,33 @@ import java.util.Optional;
 @Slf4j
 public class CsvImportService {
 
-    private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("dd.MM.yyyy");
-
     public ImportResult importAnimals(Path inputPath) {
         log.info("Starting import from {}", inputPath);
 
         List<Animal> allAnimals = new ArrayList<>();
+        List<Integer> skippedAnimals = new ArrayList<>();
         int skippedCount = 0;
+        int rowNumber = 2;
 
         try (BufferedReader br = Files.newBufferedReader(inputPath, StandardCharsets.UTF_8)) {
-            String header=br.readLine();
+            String header = br.readLine();
 
             String line;
-            while ((line = br.readLine()) != null){
+            while ((line = br.readLine()) != null) {
                 Optional<Animal> animal = parseRow(line);
-                if (    animal.isPresent()) {
+                if (animal.isPresent()) {
                     allAnimals.add(animal.get());
-                }
-                else{
+                } else {
                     skippedCount++;
+                    skippedAnimals.add(rowNumber);
+                    log.warn("Skipping animal at row {}", rowNumber);
                 }
+                rowNumber++;
             }
         } catch (IOException e) {
-            log.error("Error while reading from{}: {}", inputPath,e.getMessage(), e);
+            throw new UncheckedIOException("Failed to read animals from CSV file: " + inputPath, e);
         }
-        return new ImportResult(allAnimals, skippedCount);
+        return new ImportResult(allAnimals, skippedCount, skippedAnimals);
     }
 
     private Optional<Animal> parseRow(String line) {
@@ -74,7 +77,7 @@ public class CsvImportService {
             try {
                 age = Integer.parseInt(ageRaw);
                 if (age <= 0) {
-                    log.warn("Skipping with missing required age '{}' : {}", ageRaw, line);
+                    log.warn("Skipping row with non-positive age '{}': {}", ageRaw, line);
                     return Optional.empty();
                 }
             } catch (NumberFormatException e) {
@@ -84,19 +87,19 @@ public class CsvImportService {
         }
 
         if (!vaccinatedRaw.equalsIgnoreCase("true") && !vaccinatedRaw.equalsIgnoreCase("false")) {
-            log.warn("Skipping with missing required vaccinated raw '{}': {}",vaccinatedRaw, line);
+            log.warn("Skipping with missing required vaccinated raw '{}': {}", vaccinatedRaw, line);
             return Optional.empty();
         }
         boolean vaccinated = Boolean.parseBoolean(vaccinatedRaw);
 
         LocalDate intakeDate;
         try {
-                intakeDate = LocalDate.parse(dateRaw, DATE_FORMATTER);
-        }catch (DateTimeParseException e) {
+            intakeDate = LocalDate.parse(dateRaw, DateFormats.DATE_FORMATTER);
+        } catch (DateTimeParseException e) {
             log.warn("Skipping row with invalid date '{}': {}", dateRaw, line);
             return Optional.empty();
         }
-        return Optional.of(new Animal(name,species,age,vaccinated,intakeDate));
+        return Optional.of(new Animal(name, species, age, vaccinated, intakeDate));
     }
 
 }

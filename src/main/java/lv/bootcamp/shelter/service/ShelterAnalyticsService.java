@@ -22,7 +22,7 @@ public class ShelterAnalyticsService {
                 .collect(Collectors.groupingBy(Animal::getSpecies));
 
         List<String> animalsNeedingVetInput = allAnimals.stream()
-                .filter(animal -> animal.getAge() == null)
+                .filter(animal -> animal.getAge().isEmpty())
                 .map(animal -> animal.getName() + "(" + animal.getSpecies() + ")")
                 .toList();
 
@@ -30,13 +30,13 @@ public class ShelterAnalyticsService {
                 .filter(Animal::isVaccinated)
                 .collect(Collectors.groupingBy(Animal::getSpecies, Collectors.counting()));
 
-        Map<String,Long> notVaccinatedPerSpecies = allAnimals.stream()
+        Map<String, Long> unvaccinatedPerSpecies = allAnimals.stream()
                 .filter(animal -> !animal.isVaccinated())
                 .collect(Collectors.groupingBy(Animal::getSpecies, Collectors.counting()));
 
-        Map<String,Animal> oldestPerSpecies = allAnimals.stream()
-                .filter(animal-> animal.getAge()!=null)
-                .collect(Collectors.toMap(Animal::getSpecies, Function.identity(), BinaryOperator.maxBy(Comparator.comparingInt(Animal::getAge))));
+        Map<String, Animal> oldestPerSpecies = allAnimals.stream()
+                .filter(animal -> animal.getAge().isPresent())
+                .collect(Collectors.toMap(Animal::getSpecies, Function.identity(), BinaryOperator.maxBy(Comparator.comparingInt(age -> age.getAge().orElse(0)))));
 
         return new ShelterReportData(
                 importResult,
@@ -44,7 +44,8 @@ public class ShelterAnalyticsService {
                 animalsBySpecies,
                 animalsNeedingVetInput,
                 vaccinatedPerSpecies,
-                notVaccinatedPerSpecies,
+                unvaccinatedPerSpecies,
                 oldestPerSpecies
-        );    }
+        );
+    }
 }
