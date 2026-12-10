@@ -21,39 +21,20 @@ import java.util.stream.Stream;
 @Slf4j
 public class ShelterCsvApplication {
 
+    private static final CsvImportService importService = new CsvImportService();
+    private static final ShelterAnalyticsService analyticsService = new ShelterAnalyticsService();
+    private static final ReportExportService reportExportService = new ReportExportService();
+    private static final ProcessedFilesRegistry registry = new ProcessedFilesRegistry();
+
     public static void main(String[] args) {
         Path directoryPath = Path.of("src", "main", "resources", "data");
         Path registryPath = Path.of("output", "processed-files.txt");
-
-        CsvImportService importService = new CsvImportService();
-        ShelterAnalyticsService analyticsService = new ShelterAnalyticsService();
-        ReportExportService reportExportService = new ReportExportService();
-        ProcessedFilesRegistry registry = new ProcessedFilesRegistry();
 
         Set<String> processedFiles = registry.loadProcessedFiles(registryPath);
         List<Path> csvFiles = findCsvFiles(directoryPath);
 
         for (Path inputPath : csvFiles) {
-            String inputFileName = inputPath.getFileName().toString();
-
-            if (processedFiles.contains(inputFileName)) {
-                log.info("File '{}' has already been processed. Skipping.", inputFileName);
-                continue;
-            }
-
-            String timestamp = LocalDateTime.now().format(DateFormats.FILE_TIMESTAMP_FORMATTER);
-            String baseName = inputFileName.replaceFirst("\\.csv$", "");
-            String reportFileName = "upload-report-" + baseName + "-" + LocalDateTime.now().format(DateFormats.FILE_TIMESTAMP_FORMATTER) + ".txt";
-            Path outputPath = Path.of("output", reportFileName);
-            Path jsonOutputPath = Path.of("output", "upload-report-" + baseName + "-" + timestamp + ".json");
-
-            ImportResult importResult = importService.importAnimals(inputPath);
-            ShelterReportData reportData = analyticsService.buildReportData(importResult);
-            reportExportService.writeReport(outputPath, reportData);
-            reportExportService.writeJsonReport(jsonOutputPath, reportData);
-
-            registry.markAsProcessed(registryPath, inputFileName);
-            processedFiles.add(inputFileName);
+            processFile(inputPath, registryPath, processedFiles);
         }
     }
 
@@ -65,5 +46,42 @@ public class ShelterCsvApplication {
         } catch (IOException e) {
             throw new UncheckedIOException("Failed to scan directory: " + directoryPath, e);
         }
+    }
+
+    private static void processFile(Path inputPath, Path registryPath, Set<String> processedFiles){
+
+        String inputFileName = inputPath.getFileName().toString();
+
+        if (processedFiles.contains(inputFileName)) {
+            log.info("File '{}' has already been processed. Skipping.", inputFileName);
+            return;
+        }
+
+        ReportPaths paths = buildReportPaths(inputFileName);
+
+        ImportResult importResult = importService.importAnimals(inputPath);
+        ShelterReportData reportData = analyticsService.buildReportData(importResult);
+
+        reportExportService.writeReport(paths.textPath(), reportData);
+        reportExportService.writeJsonReport(paths.jsonPath(), reportData);
+
+        registry.markAsProcessed(registryPath, inputFileName);
+        processedFiles.add(inputFileName);
+    }
+
+    private record ReportPaths(Path textPath, Path jsonPath){}
+
+    private static ReportPaths buildReportPaths(String inputFileName){
+
+        String timestamp = LocalDateTime.now().format(DateFormats.FILE_TIMESTAMP_FORMATTER);
+
+        String baseName = inputFileName.replaceFirst("\\.csv$", "");
+        String reportFileName = "upload-report-" + baseName + "-" + timestamp + ".txt";
+        String jsonFileName = "upload-json-" + baseName + "-" + timestamp + ".json";
+
+        Path outputPath = Path.of("output", reportFileName);
+        Path jsonOutputPath = Path.of("output", jsonFileName);
+
+        return new ReportPaths(outputPath, jsonOutputPath);
     }
 }
